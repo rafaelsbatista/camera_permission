@@ -1,0 +1,1352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1" />
+  <title>Camera Permission Tester</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #f7f6f2;
+      --ink: #1a1a24;
+      --muted: #6b6b7e;
+      --border: #d0cfc8;
+      --white: #ffffff;
+      --blue: #1a56db;
+      --blue-dark: #1240a8;
+      --green: #16a34a;
+      --orange: #d97706;
+      --red: #dc2626;
+      --shadow: 4px 4px 0px var(--ink);
+    }
+
+    body {
+      font-family: 'Space Grotesk', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      min-height: 100vh;
+    }
+
+    .mono { font-family: 'IBM Plex Mono', monospace; }
+
+    /* ── Layout ── */
+    #app { display: flex; flex-direction: column; min-height: 100vh; }
+
+    header {
+      position: sticky; top: 0; z-index: 50;
+      background: var(--white);
+      border-bottom: 2px solid var(--ink);
+      height: 48px;
+      display: flex; align-items: center;
+      padding: 0 16px;
+      gap: 12px;
+    }
+    .header-logo {
+      width: 28px; height: 28px;
+      background: var(--ink);
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .header-logo svg { color: white; }
+    .header-title { font-weight: 700; font-size: 14px; }
+    .header-badge {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px; border: 1px solid var(--border);
+      padding: 2px 6px; color: var(--muted);
+    }
+    .header-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+
+    .main-layout {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+    @media (min-width: 1024px) {
+      .main-layout { flex-direction: row; }
+      .test-area { flex: 1; }
+      .diag-area {
+        width: 420px;
+        border-left: 2px solid var(--ink);
+        position: sticky;
+        top: 48px;
+        height: calc(100vh - 48px);
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+    }
+
+    .test-area { padding: 20px 16px; }
+    @media (min-width: 640px) { .test-area { padding: 24px; } }
+
+    /* ── Status badges ── */
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.05em;
+      padding: 2px 7px;
+      border: 1px solid;
+    }
+    .badge-dot { width: 6px; height: 6px; border-radius: 50%; }
+    .badge.granted { background: #f0fdf4; border-color: var(--green); color: var(--green); }
+    .badge.denied  { background: #fef2f2; border-color: var(--red);   color: var(--red); }
+    .badge.prompt  { background: #fffbeb; border-color: var(--orange); color: var(--orange); }
+    .badge.unsupported { background: #f3f4f6; border-color: #9ca3af; color: #6b7280; }
+    .badge.initializing { background: #eff6ff; border-color: var(--blue); color: var(--blue); }
+
+    /* ── Cards ── */
+    .brutal-card {
+      background: var(--white);
+      border: 2px solid var(--ink);
+      box-shadow: var(--shadow);
+    }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 10px 18px;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 14px; font-weight: 700;
+      border: 2px solid var(--ink);
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    .btn-primary { background: var(--ink); color: white; }
+    .btn-primary:hover { background: var(--blue); border-color: var(--blue); }
+    .btn-outline { background: white; color: var(--ink); }
+    .btn-outline:hover { background: var(--ink); color: white; }
+    .btn-blue { background: var(--blue); color: white; border-color: var(--blue); }
+    .btn-blue:hover { background: var(--blue-dark); border-color: var(--blue-dark); }
+    .btn-sm { padding: 6px 12px; font-size: 12px; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* ── Step badge ── */
+    .step-badge {
+      width: 32px; height: 32px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      border: 2px solid var(--ink);
+      font-family: 'IBM Plex Mono', monospace;
+      font-weight: 700; font-size: 13px;
+    }
+    .step-badge.active { background: var(--ink); color: white; }
+
+    /* ── Hero ── */
+    .hero {
+      position: relative;
+      border: 2px solid var(--ink);
+      overflow: hidden;
+      min-height: 160px;
+      padding: 28px 24px;
+    }
+    .hero-bg {
+      position: absolute; inset: 0;
+      background: linear-gradient(135deg, #e8e6f0 0%, #d4d8f0 50%, #c8d4e8 100%);
+      opacity: 0.5;
+    }
+    .hero-grid {
+      position: absolute; inset: 0;
+      background-image:
+        linear-gradient(rgba(26,86,219,0.08) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(26,86,219,0.08) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+    .hero-content { position: relative; z-index: 1; }
+    .hero-tag {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 0.1em;
+      margin-bottom: 10px;
+    }
+    .hero h1 { font-size: clamp(22px, 5vw, 32px); font-weight: 700; line-height: 1.2; margin-bottom: 8px; }
+    .hero p { font-size: 14px; color: var(--muted); max-width: 420px; }
+
+    /* ── Feature grid ── */
+    .feature-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    @media (max-width: 480px) { .feature-grid { grid-template-columns: 1fr; } }
+    .feature-item {
+      display: flex; gap: 10px;
+      padding: 10px;
+      border: 1px solid var(--border);
+    }
+    .feature-icon { color: var(--blue); flex-shrink: 0; margin-top: 2px; }
+    .feature-title { font-size: 12px; font-weight: 700; }
+    .feature-desc { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    /* ── Provider buttons ── */
+    .provider-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    @media (max-width: 480px) { .provider-grid { grid-template-columns: 1fr; } }
+    .provider-btn {
+      display: flex; flex-direction: column; align-items: flex-start;
+      padding: 12px;
+      border: 2px solid var(--ink);
+      background: white;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+      text-align: left;
+    }
+    .provider-btn:hover { background: var(--ink); color: white; }
+    .provider-btn:hover .provider-sub { color: rgba(255,255,255,0.6); }
+    .provider-name { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+    .provider-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+    /* ── Viewfinder ── */
+    .viewfinder {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16/9;
+      background: var(--ink);
+      overflow: hidden;
+      border: 2px solid var(--blue);
+    }
+    .viewfinder video { width: 100%; height: 100%; object-fit: cover; }
+    .vf-corner {
+      position: absolute;
+      width: 20px; height: 20px;
+      border-color: var(--blue);
+      border-style: solid;
+      z-index: 11;
+    }
+    .vf-corner.tl { top: 8px; left: 8px; border-width: 2px 0 0 2px; }
+    .vf-corner.tr { top: 8px; right: 8px; border-width: 2px 2px 0 0; }
+    .vf-corner.bl { bottom: 8px; left: 8px; border-width: 0 0 2px 2px; }
+    .vf-corner.br { bottom: 8px; right: 8px; border-width: 0 2px 2px 0; }
+    .vf-idle {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 12px;
+    }
+    .radar {
+      position: relative; width: 80px; height: 80px;
+    }
+    .radar-ring {
+      position: absolute; inset: 0;
+      border-radius: 50%;
+      border: 1px solid rgba(26,86,219,0.3);
+    }
+    .radar-ring:nth-child(2) { inset: 8px; border-color: rgba(26,86,219,0.2); }
+    .radar-ring:nth-child(3) { inset: 16px; border-color: rgba(26,86,219,0.1); }
+    .radar-sweep-line {
+      position: absolute;
+      bottom: 50%; left: 50%;
+      width: 1px;
+      height: calc(50% - 4px);
+      background: rgba(26,86,219,0.7);
+      transform-origin: bottom center;
+      animation: radar-sweep 2s linear infinite;
+    }
+    @keyframes radar-sweep { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    .vf-label {
+      position: absolute; top: 10px; left: 10px; z-index: 20;
+      display: flex; gap: 6px;
+    }
+    .vf-live {
+      position: absolute; top: 10px; right: 10px; z-index: 20;
+      display: flex; align-items: center; gap: 6px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10px; font-weight: 700; color: white;
+    }
+    .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; animation: pulse 1s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+    /* ── Constraint table ── */
+    .constraint-table { border: 1px solid var(--border); overflow: hidden; font-family: 'IBM Plex Mono', monospace; font-size: 12px; }
+    .constraint-header { background: var(--ink); color: white; padding: 6px 10px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; }
+    .constraint-row { display: flex; border-top: 1px solid var(--border); }
+    .constraint-key { width: 110px; padding: 5px 8px; color: var(--muted); border-right: 1px solid var(--border); background: #f9f8f6; flex-shrink: 0; }
+    .constraint-val { padding: 5px 8px; }
+
+    /* ── Alert boxes ── */
+    .alert { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 2px solid; }
+    .alert.success { border-color: var(--green); background: #f0fdf4; }
+    .alert.error   { border-color: var(--red);   background: #fef2f2; }
+    .alert.warn    { border-color: var(--orange); background: #fffbeb; }
+    .alert-title { font-size: 14px; font-weight: 700; }
+    .alert-desc  { font-size: 12px; margin-top: 2px; }
+    .alert.success .alert-title { color: #15803d; }
+    .alert.success .alert-desc  { color: #16a34a; }
+    .alert.error   .alert-title { color: #b91c1c; }
+    .alert.error   .alert-desc  { color: #dc2626; }
+    .alert.warn    .alert-title { color: #92400e; }
+    .alert.warn    .alert-desc  { color: #d97706; }
+
+    /* ── Results stats ── */
+    .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    @media (min-width: 480px) { .stats-grid { grid-template-columns: repeat(4, 1fr); } }
+    .stat-card { padding: 12px; text-align: center; border: 2px solid var(--ink); background: white; box-shadow: 3px 3px 0 var(--ink); }
+    .stat-value { font-size: 28px; font-weight: 700; font-family: 'IBM Plex Mono', monospace; }
+    .stat-label { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+    /* ── Diagnostics panel ── */
+    .diag-area {
+      background: white;
+      border-top: 2px solid var(--ink);
+      display: flex; flex-direction: column;
+    }
+    @media (min-width: 1024px) { .diag-area { border-top: none; } }
+
+    .diag-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 12px;
+      background: var(--ink); color: white;
+      flex-shrink: 0;
+    }
+    .diag-header-left { display: flex; align-items: center; gap: 8px; font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; }
+    .diag-header-right { display: flex; align-items: center; gap: 10px; }
+    .diag-count { font-family: 'IBM Plex Mono', monospace; font-size: 11px; opacity: 0.7; }
+    .diag-btn { background: none; border: none; color: white; cursor: pointer; opacity: 0.7; padding: 2px; }
+    .diag-btn:hover { opacity: 1; }
+
+    .diag-status {
+      display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      background: #f9f8f6;
+      flex-shrink: 0;
+      font-size: 11px;
+    }
+    .diag-status-item { display: flex; align-items: center; gap: 6px; }
+    .diag-status-label { font-family: 'IBM Plex Mono', monospace; color: var(--muted); }
+    .diag-counts { margin-left: auto; font-family: 'IBM Plex Mono', monospace; color: var(--muted); font-size: 10px; }
+
+    .diag-tabs { display: flex; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .diag-tab {
+      flex: 1; padding: 7px; text-align: center;
+      font-family: 'IBM Plex Mono', monospace; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;
+      border: none; background: none; cursor: pointer; color: var(--muted);
+      border-right: 1px solid var(--border);
+      transition: background 0.1s;
+    }
+    .diag-tab:last-child { border-right: none; }
+    .diag-tab.active { background: var(--ink); color: white; font-weight: 700; }
+    .diag-tab:not(.active):hover { background: #f3f2ee; }
+
+    .diag-body { flex: 1; overflow-y: auto; }
+
+    .log-list { padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+    .log-entry {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px;
+      border-left: 2px solid;
+      padding: 3px 6px;
+      animation: slide-in 0.15s ease-out;
+    }
+    @keyframes slide-in { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: translateX(0); } }
+    .log-entry.info    { border-color: #3b82f6; color: var(--ink); }
+    .log-entry.success { border-color: var(--green); color: #15803d; }
+    .log-entry.warn    { border-color: var(--orange); color: #92400e; }
+    .log-entry.error   { border-color: var(--red); color: #b91c1c; }
+    .log-ts { opacity: 0.5; }
+    .log-fn { font-weight: 600; }
+    .log-from { opacity: 0.6; }
+    .log-result { font-weight: 700; }
+    .log-empty { padding: 24px; text-align: center; font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: var(--muted); }
+
+    .device-list { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .device-card {
+      padding: 10px;
+      border: 1px solid;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px;
+    }
+    .device-card.real    { border-color: var(--green); background: #f0fdf4; }
+    .device-card.virtual { border-color: var(--orange); background: #fffbeb; }
+    .device-type { font-weight: 700; margin-bottom: 4px; }
+    .device-label { opacity: 0.8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .device-id   { opacity: 0.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .stream-info { padding: 12px; }
+    .stream-row {
+      display: flex; justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      padding: 6px 0;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 12px;
+    }
+    .stream-key { color: var(--muted); }
+    .stream-val { font-weight: 600; }
+
+    .diag-footer {
+      border-top: 1px solid var(--border);
+      padding: 6px 12px;
+      background: #f9f8f6;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px;
+      display: flex; align-items: center; gap: 10px;
+      flex-shrink: 0;
+    }
+    .stream-active { display: flex; align-items: center; gap: 6px; color: var(--green); }
+    .stream-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+
+    /* ── Mobile diagnostics toggle ── */
+    .diag-mobile-toggle {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 16px;
+      background: var(--ink); color: white;
+      cursor: pointer; border: none; width: 100%;
+      font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.1em;
+    }
+    @media (min-width: 1024px) { .diag-mobile-toggle { display: none; } }
+    .diag-collapsible { display: none; }
+    .diag-collapsible.open { display: flex; flex-direction: column; max-height: 360px; }
+    @media (min-width: 1024px) {
+      .diag-collapsible { display: flex !important; flex-direction: column; flex: 1; overflow: hidden; }
+      .diag-header { display: flex; }
+    }
+
+    /* ── Spacing helpers ── */
+    .space-y-3 > * + * { margin-top: 12px; }
+    .space-y-4 > * + * { margin-top: 16px; }
+    .flex-row { display: flex; align-items: center; }
+    .gap-2 { gap: 8px; }
+    .gap-3 { gap: 12px; }
+    .flex-wrap { flex-wrap: wrap; }
+    .ml-auto { margin-left: auto; }
+    .mt-1 { margin-top: 4px; }
+    .mt-2 { margin-top: 8px; }
+    .mt-3 { margin-top: 12px; }
+    .p-3 { padding: 12px; }
+    .p-4 { padding: 16px; }
+    .text-sm { font-size: 14px; }
+    .text-xs { font-size: 12px; }
+    .text-muted { color: var(--muted); }
+    .font-bold { font-weight: 700; }
+    .font-semibold { font-weight: 600; }
+    .border-b { border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 10px; }
+    .uppercase { text-transform: uppercase; letter-spacing: 0.08em; }
+    .hidden { display: none !important; }
+
+    /* ── Spinner ── */
+    .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid rgba(26,86,219,0.3); border-top-color: var(--blue); border-radius: 50%; animation: spin 0.7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Section heading ── */
+    .section-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .section-title { font-weight: 700; font-size: 16px; }
+    .section-sub { font-size: 11px; color: var(--muted); font-family: 'IBM Plex Mono', monospace; }
+
+    /* ── Code block ── */
+    .code-block {
+      background: #f3f2ee; border: 1px solid var(--border);
+      padding: 12px; font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px; line-height: 1.7; color: var(--ink);
+    }
+    .code-comment { color: var(--muted); }
+    .code-indent { padding-left: 16px; color: var(--muted); }
+  </style>
+</head>
+<body>
+<div id="app">
+  <!-- Header -->
+  <header>
+    <div class="header-logo">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+    </div>
+    <span class="header-title">Camera Permission Tester</span>
+    <span class="header-badge mono">v1.0</span>
+    <div class="header-right">
+      <span id="header-perm-icon"></span>
+      <span id="header-perm-badge" class="badge prompt"><span class="badge-dot" style="background:#d97706"></span>prompt</span>
+      <button id="btn-reset" class="btn btn-outline btn-sm hidden" onclick="handleReset()">↺ Reset</button>
+    </div>
+  </header>
+
+  <div class="main-layout">
+    <!-- Left: Test flow -->
+    <main class="test-area" id="test-area">
+      <!-- Screens injected by JS -->
+    </main>
+
+    <!-- Right: Diagnostics -->
+    <aside class="diag-area" id="diag-area">
+      <!-- Mobile toggle -->
+      <button class="diag-mobile-toggle" onclick="toggleDiag()">
+        <span>⚡ Diagnostics</span>
+        <span id="diag-toggle-icon">▼</span>
+      </button>
+
+      <div class="diag-collapsible" id="diag-collapsible">
+        <div class="diag-header">
+          <div class="diag-header-left">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            Diagnostics
+          </div>
+          <div class="diag-header-right">
+            <span class="diag-count" id="diag-count">0 events</span>
+            <button class="diag-btn" onclick="clearLogs()" title="Clear logs">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="diag-status">
+          <div class="diag-status-item">
+            <span class="diag-status-label">PERM</span>
+            <span id="diag-perm-badge" class="badge prompt"><span class="badge-dot" style="background:#d97706"></span>prompt</span>
+          </div>
+          <div class="diag-status-item">
+            <span class="diag-status-label">PROVIDER</span>
+            <span id="diag-provider-badge" class="badge unsupported">none</span>
+          </div>
+          <div class="diag-counts" id="diag-counts">GUM:0 PERM:0 ENUM:0</div>
+        </div>
+
+        <div class="diag-tabs">
+          <button class="diag-tab active" onclick="switchTab('logs')" id="tab-logs">Logs</button>
+          <button class="diag-tab" onclick="switchTab('devices')" id="tab-devices">Devices</button>
+          <button class="diag-tab" onclick="switchTab('stream')" id="tab-stream">Stream</button>
+        </div>
+
+        <div class="diag-body">
+          <div id="tab-content-logs" class="log-list">
+            <div class="log-empty">No events yet. Start a test to see logs.</div>
+          </div>
+          <div id="tab-content-devices" class="device-list hidden">
+            <div class="log-empty">No devices enumerated yet.</div>
+          </div>
+          <div id="tab-content-stream" class="stream-info hidden">
+            <div class="log-empty">No active stream.</div>
+          </div>
+        </div>
+
+        <div class="diag-footer" id="diag-footer"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// CAMERA ENGINE — mirrors Legitimuz widget logic exactly
+// ═══════════════════════════════════════════════════════════
+
+const GUM_TIMEOUT_MS = 25000;
+const PREFLIGHT_WAIT_MS = 1500;
+
+// Constraints matching Legitimuz widget per provider
+const CONSTRAINTS = {
+  selfie: {
+    video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, aspectRatio: { ideal: 4/3 } },
+    audio: false
+  },
+  liveness: {
+    video: { facingMode: 'user', width: { exact: 640 }, height: { exact: 480 }, frameRate: { ideal: 30 }, aspectRatio: { ideal: 4/3 } },
+    audio: false
+  },
+  document: {
+    video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 }, aspectRatio: { ideal: 16/9 } },
+    audio: false
+  }
+};
+
+// ── State ──
+let state = {
+  permissionState: 'prompt',
+  stream: null,
+  devices: [],
+  currentProvider: null,
+  isInitializing: false,
+  error: null,
+  preFlightResult: null, // null=not run, false=accessible, true=denied
+  logs: [],
+  logId: 0,
+  permMonitorCleanup: null,
+  activeTab: 'logs',
+  diagOpen: false,
+  currentStep: 'landing'
+};
+
+// ── Logging ──
+function addLog(record) {
+  record.id = ++state.logId;
+  record.timestamp = Date.now();
+  state.logs.push(record);
+  renderDiagnostics();
+}
+
+function formatTs(ts) {
+  const d = new Date(ts);
+  return d.toTimeString().slice(0,8) + '.' + String(d.getMilliseconds()).padStart(3,'0');
+}
+
+// ── getUserMedia with timeout (Legitimuz pattern) ──
+async function getUserMediaWithTimeout(constraints, calledFrom) {
+  const start = Date.now();
+  let timeoutId;
+
+  const timeoutPromise = new Promise((_, reject) => {
+    timeoutId = setTimeout(() => {
+      reject(Object.assign(new Error('getUserMedia timed out after ' + GUM_TIMEOUT_MS + 'ms'), { name: 'GetUserMediaTimeoutError' }));
+    }, GUM_TIMEOUT_MS);
+  });
+
+  try {
+    const stream = await Promise.race([
+      navigator.mediaDevices.getUserMedia(constraints),
+      timeoutPromise
+    ]);
+    clearTimeout(timeoutId);
+    const durationMs = Date.now() - start;
+    addLog({ type: 'gum', calledFrom, constraints, result: 'success', durationMs });
+    return stream;
+  } catch (err) {
+    clearTimeout(timeoutId);
+    const durationMs = Date.now() - start;
+    const isTimeout = err.name === 'GetUserMediaTimeoutError';
+    addLog({
+      type: 'gum', calledFrom, constraints,
+      result: isTimeout ? 'timeout' : 'error',
+      durationMs,
+      errorName: err.name,
+      errorMessage: err.message
+    });
+    throw err;
+  }
+}
+
+// ── Permissions API query ──
+async function queryCameraPermission(calledFrom) {
+  if (!navigator.permissions) {
+    addLog({ type: 'info', level: 'warn', message: '[permissions-api] Not supported in this browser' });
+    return 'unsupported';
+  }
+  try {
+    const status = await navigator.permissions.query({ name: 'camera' });
+    addLog({ type: 'permission_query', calledFrom, result: status.state });
+    return status.state;
+  } catch (err) {
+    addLog({ type: 'info', level: 'warn', message: '[permissions-api] query failed: ' + err.message });
+    return 'unsupported';
+  }
+}
+
+// ── Permission monitor (Legitimuz cameraMonitorEffect) ──
+function startPermissionMonitor(onChange) {
+  if (!navigator.permissions) return () => {};
+  let permStatus = null;
+
+  navigator.permissions.query({ name: 'camera' }).then(status => {
+    permStatus = status;
+    addLog({ type: 'info', level: 'info', message: '[camera-permission-monitor] initial state: ' + status.state });
+    onChange(status.state);
+
+    status.onchange = () => {
+      addLog({ type: 'info', level: 'info', message: '[camera-permission-monitor] permission state: ' + status.state });
+      onChange(status.state);
+    };
+  }).catch(() => {});
+
+  return () => { if (permStatus) permStatus.onchange = null; };
+}
+
+// ── enumerateDevices with virtual camera detection ──
+async function enumerateVideoDevices(calledFrom) {
+  const devices = await navigator.mediaDevices.enumerateDevices();
+  const videoDevices = devices.filter(d => d.kind === 'videoinput').map(d => ({
+    deviceId: d.deviceId,
+    label: d.label,
+    // Virtual camera detection: mirrors Legitimuz FaceTec pattern
+    isVirtual: /virtual|obs|manycam|splitcam|xsplit|snap camera|mmhmm|droidcam|iriun|camo|reincubate|epoccam/i.test(d.label)
+  }));
+  addLog({ type: 'enumerate_devices', calledFrom, devices: videoDevices });
+  return videoDevices;
+}
+
+// ── Pre-flight check (Legitimuz lq() function) ──
+async function isPermissionDenied() {
+  addLog({ type: 'info', level: 'info', message: '[preflight] Starting isPermissionDenied() check' });
+
+  // Step 1: Query Permissions API first
+  const permState = await queryCameraPermission('isPermissionDenied');
+  if (permState === 'denied') {
+    addLog({ type: 'info', level: 'error', message: '[preflight] Permissions API says denied — skipping GUM' });
+    return true;
+  }
+
+  // Step 2: Silent getUserMedia → stop tracks immediately
+  try {
+    addLog({ type: 'info', level: 'info', message: '[preflight] Attempting silent getUserMedia...' });
+    const stream = await getUserMediaWithTimeout({ video: true, audio: false }, 'isPermissionDenied');
+    stream.getTracks().forEach(t => t.stop());
+    addLog({ type: 'info', level: 'success', message: '[preflight] Silent GUM succeeded — stopping tracks' });
+  } catch (err) {
+    if (err.name === 'NotAllowedError') {
+      addLog({ type: 'info', level: 'error', message: '[preflight] NotAllowedError — camera is denied' });
+      return true;
+    }
+    // Other errors (NotFoundError, etc.) — not necessarily denied
+    addLog({ type: 'info', level: 'warn', message: '[preflight] GUM error: ' + err.name + ' — treating as accessible' });
+  }
+
+  // Step 3: Wait 1500ms (Legitimuz pattern)
+  addLog({ type: 'info', level: 'info', message: '[preflight] Waiting ' + PREFLIGHT_WAIT_MS + 'ms...' });
+  await new Promise(r => setTimeout(r, PREFLIGHT_WAIT_MS));
+  addLog({ type: 'info', level: 'success', message: '[preflight] Pre-flight complete — camera accessible' });
+  return false;
+}
+
+// ── Initialize camera stream ──
+async function initCameraStream(provider) {
+  const constraints = CONSTRAINTS[provider];
+  addLog({ type: 'info', level: 'info', message: '[camera] Initializing stream for provider: ' + provider });
+
+  const stream = await getUserMediaWithTimeout(constraints, provider);
+
+  // Enumerate devices after getting stream (labels now available)
+  const devices = await enumerateVideoDevices(provider);
+
+  const track = stream.getVideoTracks()[0];
+  const settings = track ? track.getSettings() : {};
+  addLog({ type: 'info', level: 'success', message: '[camera] Stream active — ' + (settings.width||'?') + 'x' + (settings.height||'?') + ' @ ' + (settings.frameRate||'?') + 'fps' });
+
+  return { stream, devices };
+}
+
+// ── Stop stream ──
+function stopStream() {
+  if (state.stream) {
+    state.stream.getTracks().forEach(t => t.stop());
+    state.stream = null;
+    state.currentProvider = null;
+    addLog({ type: 'info', level: 'info', message: '[camera] Stream stopped' });
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// UI RENDERING
+// ═══════════════════════════════════════════════════════════
+
+function svgIcon(name, size=16) {
+  const icons = {
+    camera: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>`,
+    shield: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
+    shieldCheck: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>`,
+    shieldAlert: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`,
+    check: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
+    x: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+    file: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`,
+    zap: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+    alert: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+    phone: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>`,
+    refresh: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>`,
+    chevron: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>`,
+  };
+  return icons[name] || '';
+}
+
+function permBadgeHTML(state_val) {
+  const dot = state_val === 'granted' ? '#16a34a' : state_val === 'denied' ? '#dc2626' : state_val === 'prompt' ? '#d97706' : '#9ca3af';
+  return `<span class="badge ${state_val}"><span class="badge-dot" style="background:${dot}"></span>${state_val}</span>`;
+}
+
+function renderHeader() {
+  document.getElementById('header-perm-badge').outerHTML = permBadgeHTML(state.permissionState);
+  const badge = document.getElementById('header-perm-badge');
+  if (badge) {
+    badge.className = 'badge ' + state.permissionState;
+    badge.innerHTML = `<span class="badge-dot" style="background:${state.permissionState==='granted'?'#16a34a':state.permissionState==='denied'?'#dc2626':state.permissionState==='prompt'?'#d97706':'#9ca3af'}"></span>${state.permissionState}`;
+  }
+  const resetBtn = document.getElementById('btn-reset');
+  if (resetBtn) resetBtn.classList.toggle('hidden', state.currentStep === 'landing');
+}
+
+// ── Screen: Landing ──
+function renderLanding() {
+  return `
+    <div class="space-y-4">
+      <div class="hero">
+        <div class="hero-bg"></div>
+        <div class="hero-grid"></div>
+        <div class="hero-content">
+          <div class="hero-tag">${svgIcon('zap',12)} Legitimuz-compatible</div>
+          <h1>Camera Permission<br>Behavior Tester</h1>
+          <p>Replicates the exact camera permission mechanisms found in the Legitimuz widget. Test how your browser handles each step of the KYC camera flow.</p>
+        </div>
+      </div>
+
+      <div class="brutal-card p-4">
+        <div class="border-b font-bold text-sm uppercase">What this tests</div>
+        <div class="feature-grid mt-3">
+          ${[
+            ['shield','Permissions API','navigator.permissions.query({name:"camera"}) + change listener'],
+            ['camera','getUserMedia + Timeout','Promise.race() with 25s timeout, custom error handling'],
+            ['phone','Pre-flight Check','Silent GUM → stop tracks → 1.5s wait (Legitimuz pattern)'],
+            ['alert','Virtual Camera Detection','enumerateDevices() + label regex filter'],
+            ['file','Document Constraints','facingMode:environment, 1920×1080 ideal, 16:9 ratio'],
+            ['zap','Liveness Constraints','facingMode:user, 640×480 exact, 30fps, aspect 4:3'],
+          ].map(([icon,title,desc]) => `
+            <div class="feature-item">
+              <div class="feature-icon">${svgIcon(icon,14)}</div>
+              <div>
+                <div class="feature-title">${title}</div>
+                <div class="feature-desc">${desc}</div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <button class="btn btn-primary" style="width:100%;justify-content:space-between;padding:14px 20px;font-size:15px" onclick="handleStartPreFlight()">
+        <span>Start Test — Step 1: Pre-flight Check</span>
+        ${svgIcon('chevron',18)}
+      </button>
+    </div>
+  `;
+}
+
+// ── Screen: Pre-flight ──
+function renderPreflight() {
+  let resultHTML = '';
+  if (state.preFlightResult === null && state.isInitializing) {
+    resultHTML = `<div class="flex-row gap-2 text-sm" style="color:var(--blue)"><span class="spinner"></span> Running pre-flight check...</div>`;
+  } else if (state.preFlightResult === false) {
+    resultHTML = `
+      <div class="alert success">
+        <div style="color:var(--green);flex-shrink:0">${svgIcon('check',18)}</div>
+        <div><div class="alert-title">Camera accessible</div><div class="alert-desc">Pre-flight check passed — permission is not denied</div></div>
+      </div>`;
+  } else if (state.preFlightResult === true) {
+    resultHTML = `
+      <div class="alert error">
+        <div style="color:var(--red);flex-shrink:0">${svgIcon('x',18)}</div>
+        <div><div class="alert-title">Camera denied</div><div class="alert-desc">Pre-flight check failed — camera permission is denied or unavailable</div></div>
+      </div>`;
+  }
+
+  let nextHTML = '';
+  if (state.preFlightResult !== null) {
+    nextHTML = `
+      <div>
+        <div class="text-xs text-muted font-bold uppercase mt-3 mb-2">Next: Choose a camera test</div>
+        <div class="provider-grid">
+          ${[
+            ['selfie','camera','Front camera, 640×480 ideal'],
+            ['liveness','zap','Front camera, 640×480 exact, 30fps'],
+            ['document','file','Rear camera, 1920×1080 ideal'],
+          ].map(([p,icon,sub]) => `
+            <button class="provider-btn" onclick="handleStartCamera('${p}')">
+              <div class="provider-name">${svgIcon(icon,14)} ${p.charAt(0).toUpperCase()+p.slice(1)}</div>
+              <div class="provider-sub">${sub}</div>
+            </button>
+          `).join('')}
+        </div>
+      </div>`;
+  }
+
+  return `
+    <div class="space-y-4">
+      <div class="section-head">
+        <div class="step-badge active">1</div>
+        <div>
+          <div class="section-title">Pre-flight Permission Check</div>
+          <div class="section-sub">isPermissionDenied() — mirrors Legitimuz lq() function</div>
+        </div>
+      </div>
+
+      <div class="brutal-card p-4 space-y-3">
+        <p class="text-sm text-muted">This step runs the same pre-flight check as the Legitimuz widget before showing any camera UI. It queries the Permissions API, then attempts a silent <code class="mono" style="background:#f3f2ee;padding:1px 4px">getUserMedia</code> call and immediately stops the tracks.</p>
+
+        <div class="code-block">
+          <div>1. permissions.query({name:"camera"})</div>
+          <div class="code-indent">→ if denied: return true (skip GUM)</div>
+          <div>2. getUserMedia({video:true, audio:false}, timeout:25s)</div>
+          <div class="code-indent">→ stop all tracks immediately</div>
+          <div>3. await sleep(1500ms)</div>
+          <div class="code-indent">→ return false (accessible)</div>
+        </div>
+
+        ${resultHTML}
+        ${state.error ? `<div class="alert warn"><div>${svgIcon('alert',16)}</div><div class="mono text-xs">${state.error}</div></div>` : ''}
+        ${nextHTML}
+      </div>
+    </div>
+  `;
+}
+
+// ── Screen: Camera (selfie/liveness/document) ──
+function renderCamera(provider) {
+  const c = CONSTRAINTS[provider];
+  const v = c.video;
+  const rows = [
+    ['facingMode', v.facingMode || 'any'],
+    ['width', JSON.stringify(v.width || '—')],
+    ['height', JSON.stringify(v.height || '—')],
+    ['frameRate', JSON.stringify(v.frameRate || '—')],
+    ['aspectRatio', JSON.stringify(v.aspectRatio || '—')],
+    ['audio', String(c.audio)],
+  ];
+
+  const isActive = state.stream && state.currentProvider === provider;
+  const facingMode = provider === 'document' ? 'environment' : 'user';
+
+  return `
+    <div class="space-y-4">
+      <div class="section-head">
+        <div class="step-badge active">2</div>
+        <div>
+          <div class="section-title" style="text-transform:capitalize">${provider} Camera Test</div>
+          <div class="section-sub">${
+            provider === 'document' ? 'facingMode:environment — rear camera, high resolution' :
+            provider === 'liveness' ? 'facingMode:user — exact 640×480, 30fps, AWS Rekognition-style' :
+            'facingMode:user — front camera, 640×480 ideal'
+          }</div>
+        </div>
+      </div>
+
+      <!-- Viewfinder -->
+      <div class="viewfinder" id="viewfinder-${provider}">
+        <div class="vf-corner tl"></div>
+        <div class="vf-corner tr"></div>
+        <div class="vf-corner bl"></div>
+        <div class="vf-corner br"></div>
+        ${isActive
+          ? `<video id="cam-video" autoplay playsinline muted style="width:100%;height:100%;object-fit:cover;${provider!=='document'?'transform:scaleX(-1)':''}"></video>
+             <div class="vf-live"><span class="live-dot"></span>LIVE</div>`
+          : `<div class="vf-idle">
+              ${state.isInitializing
+                ? `<span class="spinner" style="width:32px;height:32px;border-width:3px"></span>
+                   <span class="mono text-xs" style="color:var(--muted)">Initializing stream...</span>`
+                : `<div class="radar">
+                    <div class="radar-ring"></div>
+                    <div class="radar-ring"></div>
+                    <div class="radar-ring"></div>
+                    <div class="radar-sweep-line"></div>
+                    <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:0.4">${svgIcon('camera',16)}</div>
+                   </div>
+                   <span class="mono text-xs" style="color:var(--muted)">${facingMode === 'environment' ? 'Rear camera' : 'Front camera'}</span>`
+              }
+            </div>`
+        }
+        <div class="vf-label">
+          <span class="badge initializing" style="font-size:10px">${provider}</span>
+          <span class="badge unsupported" style="font-size:10px">${facingMode}</span>
+        </div>
+      </div>
+
+      <!-- Constraint table -->
+      <div class="constraint-table">
+        <div class="constraint-header">getUserMedia constraints — ${provider}</div>
+        ${rows.map(([k,v]) => `
+          <div class="constraint-row">
+            <div class="constraint-key">${k}</div>
+            <div class="constraint-val">${v}</div>
+          </div>`).join('')}
+      </div>
+
+      ${state.error ? `
+        <div class="alert error">
+          <div style="color:var(--red);flex-shrink:0">${svgIcon('x',16)}</div>
+          <div><div class="alert-title">Camera Error</div><div class="alert-desc mono">${state.error}</div></div>
+        </div>` : ''}
+
+      <!-- Actions -->
+      <div class="flex-row gap-2 flex-wrap">
+        ${!state.stream && !state.isInitializing ? `
+          <button class="btn btn-blue" onclick="handleStartCamera('${provider}')">
+            ${svgIcon('camera',14)} ${state.error ? 'Retry Camera' : 'Start Camera'}
+          </button>` : ''}
+        ${state.isInitializing ? `
+          <div class="btn" style="color:var(--muted);cursor:default">
+            <span class="spinner"></span> Requesting permission...
+          </div>` : ''}
+        ${state.stream ? `
+          <button class="btn btn-outline" onclick="handleStop()">Stop Stream</button>` : ''}
+        <button class="btn btn-outline" onclick="goTo('preflight')">← Back</button>
+        <button class="btn btn-primary" style="margin-left:auto" onclick="handleResults()">
+          View Results ${svgIcon('chevron',14)}
+        </button>
+      </div>
+
+      <!-- Switch provider -->
+      <div class="flex-row gap-2 flex-wrap">
+        <span class="text-xs text-muted">Switch test:</span>
+        ${['selfie','liveness','document'].filter(p=>p!==provider).map(p=>`
+          <button class="btn btn-outline btn-sm" onclick="handleStartCamera('${p}')" style="text-transform:capitalize">${p}</button>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+// ── Screen: Results ──
+function renderResults() {
+  const gumCalls = state.logs.filter(l => l.type === 'gum');
+  const permCalls = state.logs.filter(l => l.type === 'permission_query');
+  const enumCalls = state.logs.filter(l => l.type === 'enumerate_devices');
+  const successGum = gumCalls.filter(l => l.result === 'success').length;
+  const failedGum = gumCalls.filter(l => l.result !== 'success').length;
+  const realDevices = state.devices.filter(d => !d.isVirtual).length;
+  const virtualDevices = state.devices.filter(d => d.isVirtual).length;
+
+  const stats = [
+    ['getUserMedia', gumCalls.length, 'var(--blue)'],
+    ['Successful GUM', successGum, 'var(--green)'],
+    ['Failed GUM', failedGum, 'var(--red)'],
+    ['Perm Queries', permCalls.length, 'var(--orange)'],
+    ['enumerateDevices', enumCalls.length, '#7c3aed'],
+    ['Real Cameras', realDevices, 'var(--green)'],
+    ['Virtual Cameras', virtualDevices, 'var(--orange)'],
+    ['Total Events', state.logs.length, 'var(--ink)'],
+  ];
+
+  const permDesc = {
+    granted: 'Camera access was granted by the user or was already allowed.',
+    denied: 'Camera access was denied. The user blocked the permission prompt.',
+    prompt: 'Permission was never explicitly granted or denied in this session.',
+    unsupported: 'The Permissions API is not supported in this browser.'
+  };
+
+  return `
+    <div class="space-y-4">
+      <div class="section-head">
+        <div class="step-badge active">3</div>
+        <div>
+          <div class="section-title">Test Results</div>
+          <div class="section-sub">Summary of all camera API calls made during this session</div>
+        </div>
+      </div>
+
+      <div class="stats-grid">
+        ${stats.map(([label,value,color]) => `
+          <div class="stat-card">
+            <div class="stat-value" style="color:${color}">${value}</div>
+            <div class="stat-label">${label}</div>
+          </div>`).join('')}
+      </div>
+
+      <!-- Permission state -->
+      <div class="brutal-card p-4">
+        <div class="border-b font-bold text-sm uppercase">Final Permission State</div>
+        <div class="flex-row gap-3 mt-3">
+          <div style="color:${state.permissionState==='granted'?'var(--green)':state.permissionState==='denied'?'var(--red)':'var(--orange)'}">
+            ${svgIcon(state.permissionState==='granted'?'shieldCheck':state.permissionState==='denied'?'shieldAlert':'shield', 20)}
+          </div>
+          <div>
+            ${permBadgeHTML(state.permissionState)}
+            <p class="text-xs text-muted mt-1">${permDesc[state.permissionState] || ''}</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- GUM calls -->
+      ${gumCalls.length > 0 ? `
+        <div class="brutal-card" style="overflow:hidden">
+          <div style="background:var(--ink);color:white;padding:8px 12px;font-family:'IBM Plex Mono',monospace;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em">
+            getUserMedia Calls
+          </div>
+          ${gumCalls.map(call => {
+            const vConstraints = typeof call.constraints.video === 'object' ? call.constraints.video : {};
+            return `
+              <div style="padding:12px;border-top:1px solid var(--border)">
+                <div class="flex-row gap-2 mb-1">
+                  <span class="badge ${call.result==='success'?'granted':call.result==='timeout'?'prompt':'denied'}">${call.result}</span>
+                  <span class="mono text-xs text-muted">[${call.calledFrom}]</span>
+                  ${call.durationMs ? `<span class="mono text-xs text-muted" style="margin-left:auto">${call.durationMs}ms</span>` : ''}
+                </div>
+                <div class="mono text-xs text-muted">facingMode: ${vConstraints.facingMode||'any'} | audio: ${call.constraints.audio}</div>
+                ${call.errorName ? `<div class="mono text-xs" style="color:var(--red);margin-top:4px">${call.errorName}: ${call.errorMessage}</div>` : ''}
+              </div>`;
+          }).join('')}
+        </div>` : ''}
+
+      <!-- Devices -->
+      ${state.devices.length > 0 ? `
+        <div class="brutal-card" style="overflow:hidden">
+          <div style="background:var(--ink);color:white;padding:8px 12px;font-family:'IBM Plex Mono',monospace;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em">
+            Detected Video Devices
+          </div>
+          ${state.devices.map(d => `
+            <div style="padding:12px;border-top:1px solid var(--border);display:flex;align-items:flex-start;gap:10px">
+              <span class="badge ${d.isVirtual?'prompt':'granted'}" style="flex-shrink:0">${d.isVirtual?'virtual':'real'}</span>
+              <div class="mono text-xs">
+                <div class="font-semibold">${d.label || '(no label)'}</div>
+                <div class="text-muted">${d.deviceId.slice(0,20)}...</div>
+              </div>
+            </div>`).join('')}
+        </div>` : ''}
+
+      <div class="flex-row gap-2 flex-wrap">
+        <button class="btn btn-primary" onclick="handleReset()">
+          ${svgIcon('refresh',14)} Run Again
+        </button>
+        <button class="btn btn-outline" onclick="goTo('preflight')">← Back to Tests</button>
+      </div>
+    </div>
+  `;
+}
+
+// ── Diagnostics rendering ──
+function renderDiagnostics() {
+  // Update counts
+  const gumCount = state.logs.filter(l=>l.type==='gum').length;
+  const permCount = state.logs.filter(l=>l.type==='permission_query').length;
+  const enumCount = state.logs.filter(l=>l.type==='enumerate_devices').length;
+
+  const countEl = document.getElementById('diag-count');
+  if (countEl) countEl.textContent = state.logs.length + ' events';
+  const countsEl = document.getElementById('diag-counts');
+  if (countsEl) countsEl.textContent = `GUM:${gumCount} PERM:${permCount} ENUM:${enumCount}`;
+
+  // Update perm badge
+  const permBadgeEl = document.getElementById('diag-perm-badge');
+  if (permBadgeEl) {
+    const s = state.isInitializing ? 'initializing' : state.permissionState;
+    const dot = s==='granted'?'#16a34a':s==='denied'?'#dc2626':s==='prompt'?'#d97706':s==='initializing'?'#1a56db':'#9ca3af';
+    permBadgeEl.className = 'badge ' + s;
+    permBadgeEl.innerHTML = `<span class="badge-dot" style="background:${dot}"></span>${s}`;
+  }
+
+  // Update provider badge
+  const provBadgeEl = document.getElementById('diag-provider-badge');
+  if (provBadgeEl) {
+    provBadgeEl.className = 'badge ' + (state.currentProvider ? 'initializing' : 'unsupported');
+    provBadgeEl.textContent = state.currentProvider || 'none';
+  }
+
+  // Render active tab
+  renderDiagTab(state.activeTab);
+
+  // Footer
+  const footer = document.getElementById('diag-footer');
+  if (footer) {
+    if (state.isInitializing) {
+      footer.innerHTML = `<div class="flex-row gap-2" style="color:var(--blue)"><span class="spinner"></span><span class="mono text-xs">Initializing...</span></div>`;
+    } else if (state.stream) {
+      footer.innerHTML = `<div class="stream-active"><span class="stream-dot"></span><span class="mono text-xs">Stream active</span></div>`;
+    } else {
+      footer.innerHTML = '';
+    }
+  }
+
+  // Update header
+  const hBadge = document.getElementById('header-perm-badge');
+  if (hBadge) {
+    const s = state.permissionState;
+    const dot = s==='granted'?'#16a34a':s==='denied'?'#dc2626':s==='prompt'?'#d97706':'#9ca3af';
+    hBadge.className = 'badge ' + s;
+    hBadge.innerHTML = `<span class="badge-dot" style="background:${dot}"></span>${s}`;
+  }
+  const resetBtn = document.getElementById('btn-reset');
+  if (resetBtn) resetBtn.classList.toggle('hidden', state.currentStep === 'landing');
+}
+
+function renderDiagTab(tab) {
+  // Logs tab
+  const logsEl = document.getElementById('tab-content-logs');
+  if (logsEl && tab === 'logs') {
+    if (state.logs.length === 0) {
+      logsEl.innerHTML = '<div class="log-empty">No events yet. Start a test to see logs.</div>';
+    } else {
+      logsEl.innerHTML = state.logs.map(record => {
+        if (record.type === 'info') {
+          const cls = record.level || 'info';
+          return `<div class="log-entry ${cls}"><span class="log-ts">${formatTs(record.timestamp)} </span><span>${record.message}</span></div>`;
+        }
+        if (record.type === 'gum') {
+          const v = typeof record.constraints.video === 'object' ? record.constraints.video : {};
+          const cls = record.result === 'success' ? 'success' : record.result === 'timeout' ? 'warn' : 'error';
+          const resultStr = record.result === 'success' ? `✓ ${record.durationMs}ms` : record.result === 'timeout' ? '⏱ TIMEOUT' : `✗ ${record.errorName}`;
+          return `<div class="log-entry ${cls}"><span class="log-ts">${formatTs(record.timestamp)} </span><span class="log-fn">getUserMedia()</span><span class="log-from"> [${record.calledFrom}] facing=${v.facingMode||'any'} → </span><span class="log-result">${resultStr}</span></div>`;
+        }
+        if (record.type === 'permission_query') {
+          const cls = record.result === 'granted' ? 'success' : record.result === 'denied' ? 'error' : 'warn';
+          return `<div class="log-entry ${cls}"><span class="log-ts">${formatTs(record.timestamp)} </span><span class="log-fn">permissions.query()</span><span class="log-from"> [${record.calledFrom}] → </span><span class="log-result">${record.result}</span></div>`;
+        }
+        if (record.type === 'enumerate_devices') {
+          const real = record.devices.filter(d=>!d.isVirtual).length;
+          const virt = record.devices.filter(d=>d.isVirtual).length;
+          const cls = virt > 0 ? 'warn' : 'info';
+          return `<div class="log-entry ${cls}"><span class="log-ts">${formatTs(record.timestamp)} </span><span class="log-fn">enumerateDevices()</span><span class="log-from"> [${record.calledFrom}] → </span><span class="log-result">${real} real${virt>0?`, ${virt} virtual ⚠`:''}</span></div>`;
+        }
+        return '';
+      }).join('');
+      // Auto-scroll to bottom
+      logsEl.scrollTop = logsEl.scrollHeight;
+    }
+  }
+
+  // Devices tab
+  const devicesEl = document.getElementById('tab-content-devices');
+  if (devicesEl && tab === 'devices') {
+    if (state.devices.length === 0) {
+      devicesEl.innerHTML = '<div class="log-empty">No devices enumerated yet.</div>';
+    } else {
+      devicesEl.innerHTML = state.devices.map(d => `
+        <div class="device-card ${d.isVirtual?'virtual':'real'}">
+          <div class="device-type">${d.isVirtual ? '⚠ VIRTUAL' : '✓ REAL'}</div>
+          <div class="device-label">${d.label || '(no label)'}</div>
+          <div class="device-id">${d.deviceId.slice(0,20)}...</div>
+        </div>`).join('');
+    }
+  }
+
+  // Stream tab
+  const streamEl = document.getElementById('tab-content-stream');
+  if (streamEl && tab === 'stream') {
+    if (!state.stream) {
+      streamEl.innerHTML = '<div class="log-empty">No active stream.</div>';
+    } else {
+      const track = state.stream.getVideoTracks()[0];
+      const s = track ? track.getSettings() : {};
+      const rows = [
+        ['Width', s.width || '—'],
+        ['Height', s.height || '—'],
+        ['Frame Rate', s.frameRate ? s.frameRate + ' fps' : '—'],
+        ['Facing Mode', s.facingMode || '—'],
+        ['Device ID', s.deviceId ? s.deviceId.slice(0,16)+'...' : '—'],
+        ['Aspect Ratio', s.aspectRatio ? s.aspectRatio.toFixed(3) : '—'],
+      ];
+      streamEl.innerHTML = rows.map(([k,v]) => `
+        <div class="stream-row">
+          <span class="stream-key">${k}</span>
+          <span class="stream-val">${v}</span>
+        </div>`).join('');
+    }
+  }
+}
+
+// ── Main render ──
+function render() {
+  const area = document.getElementById('test-area');
+  if (!area) return;
+
+  switch (state.currentStep) {
+    case 'landing':   area.innerHTML = renderLanding(); break;
+    case 'preflight': area.innerHTML = renderPreflight(); break;
+    case 'selfie':
+    case 'liveness':
+    case 'document':  area.innerHTML = renderCamera(state.currentStep); break;
+    case 'results':   area.innerHTML = renderResults(); break;
+  }
+
+  // Attach video stream if needed
+  if (['selfie','liveness','document'].includes(state.currentStep) && state.stream) {
+    const video = document.getElementById('cam-video');
+    if (video && video.srcObject !== state.stream) {
+      video.srcObject = state.stream;
+    }
+  }
+
+  renderDiagnostics();
+}
+
+// ═══════════════════════════════════════════════════════════
+// EVENT HANDLERS
+// ═══════════════════════════════════════════════════════════
+
+async function handleStartPreFlight() {
+  state.currentStep = 'preflight';
+  state.isInitializing = true;
+  state.error = null;
+  state.preFlightResult = null;
+  render();
+
+  try {
+    const denied = await isPermissionDenied();
+    state.preFlightResult = denied;
+    if (denied) state.permissionState = 'denied';
+  } catch (err) {
+    state.error = err.message;
+  } finally {
+    state.isInitializing = false;
+  }
+  render();
+}
+
+async function handleStartCamera(provider) {
+  stopStream();
+  state.currentStep = provider;
+  state.currentProvider = provider;
+  state.isInitializing = true;
+  state.error = null;
+  render();
+
+  try {
+    const { stream, devices } = await initCameraStream(provider);
+    state.stream = stream;
+    state.devices = devices;
+    state.permissionState = 'granted';
+  } catch (err) {
+    state.error = err.name + ': ' + err.message;
+    if (err.name === 'NotAllowedError') state.permissionState = 'denied';
+  } finally {
+    state.isInitializing = false;
+  }
+  render();
+}
+
+function handleStop() {
+  stopStream();
+  render();
+}
+
+function handleResults() {
+  stopStream();
+  state.currentStep = 'results';
+  render();
+}
+
+function handleReset() {
+  stopStream();
+  state.error = null;
+  state.preFlightResult = null;
+  state.currentStep = 'landing';
+  render();
+}
+
+function goTo(step) {
+  state.currentStep = step;
+  render();
+}
+
+function clearLogs() {
+  state.logs = [];
+  state.logId = 0;
+  renderDiagnostics();
+}
+
+function switchTab(tab) {
+  state.activeTab = tab;
+  ['logs','devices','stream'].forEach(t => {
+    document.getElementById('tab-content-' + t)?.classList.toggle('hidden', t !== tab);
+    document.getElementById('tab-' + t)?.classList.toggle('active', t === tab);
+  });
+  renderDiagTab(tab);
+}
+
+function toggleDiag() {
+  state.diagOpen = !state.diagOpen;
+  const el = document.getElementById('diag-collapsible');
+  const icon = document.getElementById('diag-toggle-icon');
+  if (el) el.classList.toggle('open', state.diagOpen);
+  if (icon) icon.textContent = state.diagOpen ? '▲' : '▼';
+}
+
+// ═══════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════
+
+// Start permission monitor on load
+state.permMonitorCleanup = startPermissionMonitor((newState) => {
+  state.permissionState = newState;
+  renderDiagnostics();
+  render();
+});
+
+// Initial permission query
+queryCameraPermission('CameraContext.mount').then(s => {
+  state.permissionState = s;
+  renderDiagnostics();
+});
+
+// Initial render
+render();
+</script>
+</body>
+</html>
